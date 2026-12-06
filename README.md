@@ -140,3 +140,9 @@ Para atualizar:
 ssh admin@192.168.10.1 '/export terse hide-sensitive' | python3 scripts/sanitizar.py > config/rb3011.rsc
 git diff   # confira antes de commitar
 ```
+
+## Mapa ao vivo (Zabbix)
+
+Página de status no Pi (`http://192.168.10.250/rede`), alimentada pelo Zabbix: tráfego por link, latência, sinal da fibra, câmeras e aparelhos.
+
+![Mapa da rede ao vivo](img/mapa-rede.png)
