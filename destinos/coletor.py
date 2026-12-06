@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Coletor 'para onde a casa conecta': le conexoes do RB (REST), geolocaliza e grava JSON."""
-import json, os, time, base64, ipaddress, urllib.request, maxminddb
+import json, os, re, time, socket, threading, base64, ipaddress, urllib.request, maxminddb
 
 CONF = dict(l.strip().split("=", 1) for l in open("/etc/destinos.conf") if "=" in l)
 OUT = "/usr/share/zabbix/rede/destinos/dados.json"
@@ -43,6 +43,33 @@ def privado(ip):
     except ValueError: return True
     return a.is_private or a.is_loopback or a.is_multicast or a.is_reserved or a in ipaddress.ip_network("100.64.0.0/10")
 
+# ---- ataques: o RB manda por syslog (UDP 5514) os pacotes que o firewall bloqueou (log-prefix ATQ)
+PORTAS = {"21": "FTP", "22": "SSH", "23": "Telnet", "25": "SMTP", "53": "DNS", "80": "HTTP", "443": "HTTPS", "445": "SMB",
+          "554": "RTSP câmera", "1433": "MS SQL", "1723": "VPN PPTP", "1900": "UPnP", "2323": "Telnet", "3306": "MySQL",
+          "3389": "Área remota", "5060": "VoIP SIP", "5900": "VNC", "6379": "Redis", "7547": "TR-069", "8080": "HTTP alt",
+          "8291": "Winbox", "8728": "API MikroTik", "37777": "DVR", "34567": "DVR XMEye"}
+RX = re.compile(r"ATQ .*?proto (\w+).*?, ([\d.]+):\d+->[\d.]+:(\d+)")
+atq_lock = threading.Lock()
+atq = {"seq": 0, "recentes": [], "data": time.strftime("%Y-%m-%d"), "total": 0, "paises": {}, "portas": {}}
+def escuta_ataques():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("0.0.0.0", 5514))
+    while True:
+        msg, (origem, _) = s.recvfrom(2048)
+        if origem != "192.168.10.1": continue
+        m = RX.search(msg.decode(errors="replace"))
+        if not m: continue
+        proto, ip, porta = m.groups()
+        if privado(ip): continue
+        g = geo(ip); nome = PORTAS.get(porta, f"porta {porta}")
+        with atq_lock:
+            if atq["data"] != time.strftime("%Y-%m-%d"):
+                atq.update({"data": time.strftime("%Y-%m-%d"), "total": 0, "paises": {}, "portas": {}})
+            atq["seq"] += 1; atq["total"] += 1
+            atq["paises"][g["pais"]] = atq["paises"].get(g["pais"], 0) + 1
+            atq["portas"][nome] = atq["portas"].get(nome, 0) + 1
+            atq["recentes"].append({"seq": atq["seq"], "ip": ip, "porta": porta, "servico": nome, "proto": proto, **g})
+            del atq["recentes"][:-120]
+
 ultimo = {}            # conn id -> bytes ja contados
 dia = {"data": time.strftime("%Y-%m-%d"), "paises": {}, "orgs": {}, "aparelhos": {}}
 casa = None
@@ -78,6 +105,9 @@ def main():
             saida = {"atualizado": time.strftime("%H:%M:%S"), "casa": casa,
                      "destinos": sorted(ativos.values(), key=lambda x: -x["bytes"])[:300],
                      "hoje": {"paises": top(dia["paises"], 15), "orgs": top(dia["orgs"], 15), "aparelhos": top(dia["aparelhos"], 15)}}
+            with atq_lock:
+                saida["ataques"] = {"total": atq["total"], "recentes": list(atq["recentes"]),
+                                    "paises": top(atq["paises"], 10), "portas": top(atq["portas"], 10)}
             tmp = OUT + ".tmp"
             with open(tmp, "w") as f: json.dump(saida, f, ensure_ascii=False)
             os.replace(tmp, OUT)
@@ -86,4 +116,5 @@ def main():
         time.sleep(max(1, INTERVALO - (time.time() - t0)))
 
 if __name__ == "__main__":
+    threading.Thread(target=escuta_ataques, daemon=True).start()
     main()

@@ -26,6 +26,7 @@
   .barra i { display:block; height:100%; background:var(--acento); border-radius:2px; }
   .orgs .barra i { background:var(--azul); }
   .aps .barra i { background:#d29922; }
+  .atq .barra i { background:#ff4d4d; }
   table { width:100%; border-collapse:collapse; font-size:12px; }
   td { padding:4px 4px; border-bottom:1px solid #21262d; vertical-align:top; }
   td.n { text-align:right; color:var(--fraco); white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -51,11 +52,14 @@
 </div>
 <div id="globo"></div>
 <div id="painel">
+  <h2 style="color:#ff7b72">🔴 Ataques bloqueados hoje: <span id="atqTotal">0</span></h2>
+  <div id="atqPaises" class="atq"></div>
+  <h2>Portas que tentaram</h2><div id="atqPortas" class="atq"></div>
   <h2>Países hoje (tráfego)</h2><div id="paises"></div>
   <h2>Empresas hoje</h2><div id="orgs" class="orgs"></div>
   <h2>Aparelhos hoje</h2><div id="aps" class="aps"></div>
   <h2>Conexões agora</h2><table id="agora"></table>
-  <div class="nota">Dados das conexões do roteador, a cada 10 s. Localização aproximada por IP (DB-IP Lite, CC BY 4.0). Muitas empresas usam servidores no Brasil, então "Brasil" pode ser Google, Meta, Netflix etc.</div>
+  <div class="nota">🟢 coloridos = dados saindo de casa · 🔴 vermelhos = tentativas de invasão bloqueadas pelo firewall (reais, não simulação). Dados das conexões do roteador, a cada 10 s. Localização aproximada por IP (DB-IP Lite, CC BY 4.0). Muitas empresas usam servidores no Brasil, então "Brasil" pode ser Google, Meta, Netflix etc.</div>
 </div>
 <script src="globe.gl.min.js"></script>
 <script>
@@ -72,11 +76,11 @@ const VOO = 1700;   // ms de voo de cada míssil
 const G = Globe({ rendererConfig: { alpha: true, antialias: !MINI } })(el)
   .globeImageUrl(MINI ? 'terra-dia.jpg' : 'terra.jpg').backgroundColor('rgba(0,0,0,0)')
   .atmosphereColor('#3fb950').atmosphereAltitude(MINI ? 0.12 : 0.18)
-  .arcColor(d => [ 'rgba(255,255,255,0)', cor(d.cc), '#ffffff' ])
-  .arcStroke(d => MINI ? 1.8 : Math.min(1.4, 0.35 + Math.log10(1 + d.delta) / 8))
+  .arcColor(d => d.atq ? [ 'rgba(255,40,40,0)', '#ff3030', '#ffd0d0' ] : [ 'rgba(255,255,255,0)', cor(d.cc), '#ffffff' ])
+  .arcStroke(d => d.atq ? (MINI ? 1.6 : 0.9) : MINI ? 1.8 : Math.min(1.4, 0.35 + Math.log10(1 + d.delta) / 8))
   .arcAltitudeAutoScale(0.45)
   .arcDashLength(0.35).arcDashGap(2).arcDashInitialGap(1).arcDashAnimateTime(VOO)
-  .arcLabel(d => `<b>${esc(d.org)}</b><br>${esc(d.cidade ? d.cidade + ', ' : '')}${esc(d.pais)}<br>${esc(d.aparelhos.join(', '))}<br>${fmt(d.delta)} nos últimos 10 s`)
+  .arcLabel(d => d.atq ? `<b style="color:#ff7b72">Ataque bloqueado</b><br>${esc(d.org)}<br>${esc(d.cidade ? d.cidade + ', ' : '')}${esc(d.pais)}<br>tentou: ${esc(d.servico)} (${esc(d.proto)})` : `<b>${esc(d.org)}</b><br>${esc(d.cidade ? d.cidade + ', ' : '')}${esc(d.pais)}<br>${esc(d.aparelhos.join(', '))}<br>${fmt(d.delta)} nos últimos 10 s`)
   .ringColor(d => t => `rgba(${d.rgb},${1 - t})`).ringMaxRadius(MINI ? 4 : 3).ringPropagationSpeed(3).ringRepeatPeriod(0)
   .pointColor(d => d.casa ? '#ffffff' : cor(d.cc)).pointAltitude(0.005)
   .pointRadius(d => d.casa ? (MINI ? 1.2 : 0.6) : (MINI ? 0.5 : 0.22))
@@ -95,6 +99,23 @@ function lanca(x, casa) {
     aneis.push(r); G.ringsData(aneis);
     setTimeout(() => { aneis = aneis.filter(a => a !== r); G.ringsData(aneis); }, 1200);
   }, VOO);
+}
+function ataque(x, casa) {
+  const m = { ...x, atq: true, startLat: x.lat, startLng: x.lon, endLat: casa.lat, endLng: casa.lon };
+  misseis.push(m); G.arcsData(misseis);
+  setTimeout(() => {
+    misseis = misseis.filter(a => a !== m); G.arcsData(misseis);
+    const r = { lat: casa.lat, lng: casa.lon, rgb: '255,60,60' };
+    aneis.push(r); G.ringsData(aneis);
+    setTimeout(() => { aneis = aneis.filter(a => a !== r); G.ringsData(aneis); }, 1200);
+  }, VOO);
+}
+let ultSeq = null;
+function ataques(a, casa) {
+  if (!a) return;
+  const novos = a.recentes.filter(x => x.lat != null && (ultSeq === null ? true : x.seq > ultSeq));
+  if (a.recentes.length) ultSeq = a.recentes[a.recentes.length - 1].seq;
+  novos.slice(-30).forEach(x => setTimeout(() => ataque(x, casa), Math.random() * 9000));
 }
 let antes = {};
 function disparos(dest, casa) {
@@ -121,18 +142,25 @@ function lista(id, itens) {
     `<div class="linha"><span class="nome">${esc(n)}</span><span class="val">${fmt(v)}</span><span class="barra"><i style="width:${(v/max*100).toFixed(1)}%"></i></span></div>`).join('') || '<div class="nota">sem dados ainda</div>';
 }
 
+function listaN(id, itens) {
+  const max = Math.max(1, ...itens.map(x => x[1]));
+  document.getElementById(id).innerHTML = itens.map(([n, v]) =>
+    `<div class="linha"><span class="nome">${esc(n)}</span><span class="val">${v.toLocaleString('pt-BR')}</span><span class="barra"><i style="width:${(v/max*100).toFixed(1)}%"></i></span></div>`).join('') || '<div class="nota">nenhum ainda</div>';
+}
 function desenha(d) {
   ultimo = d;
   const f = filtro.value;
   const dest = d.destinos.filter(x => x.lat != null && (!f || x.aparelhos.includes(f)));
   const casa = d.casa || { lat: -15, lon: -50 };
   disparos(dest, casa);
+  ataques(d.ataques, casa);
   G.pointsData([{ casa: true, lat: casa.lat, lng: casa.lon }, ...dest.map(x => ({ ...x, lng: x.lon }))]);
   if (primeiro) { G.pointOfView(MINI ? { lat: casa.lat + 15, lng: casa.lon - 10, altitude: 1.5 } : { lat: casa.lat + 10, lng: casa.lon - 25, altitude: 2.2 }, 1500); primeiro = false; }
   if (MINI) return;
 
   const paises = new Set(dest.map(x => x.cc));
-  document.getElementById('info').textContent = `${dest.length} destinos · ${paises.size} países · atualizado ${d.atualizado}`;
+  document.getElementById('info').textContent = `${dest.length} destinos · ${paises.size} países · ${d.ataques ? d.ataques.total.toLocaleString('pt-BR') + ' ataques bloqueados hoje · ' : ''}atualizado ${d.atualizado}`;
+  if (d.ataques) { document.getElementById('atqTotal').textContent = d.ataques.total.toLocaleString('pt-BR'); listaN('atqPaises', d.ataques.paises); listaN('atqPortas', d.ataques.portas); }
   lista('paises', d.hoje.paises); lista('orgs', d.hoje.orgs); lista('aps', d.hoje.aparelhos);
 
   const aps = [...new Set(d.destinos.flatMap(x => x.aparelhos))].sort();
