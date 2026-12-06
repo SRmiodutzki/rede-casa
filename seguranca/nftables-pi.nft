@@ -1,0 +1,15 @@
+# Firewall do Pi: SSH, VNC, AdGuard painel e agente Zabbix so para PC/Mac/VPN do dono
+table inet pi_fw {
+  set admin4 {
+    type ipv4_addr
+    elements = { 192.168.20.245, 192.168.10.231, 192.168.20.231, 192.168.20.232, 10.9.0.2, 10.9.0.4 }
+  }
+  chain input {
+    type filter hook input priority 0; policy accept;
+    iif "lo" accept
+    ct state established,related accept
+    ip saddr @admin4 accept
+    tcp dport { 22, 3000, 5901, 10050 } counter drop comment "so admin"
+    ip6 saddr != fe80::/10 tcp dport { 22, 3000, 5901, 10050 } drop
+  }
+}

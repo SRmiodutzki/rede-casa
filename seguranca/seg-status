@@ -1,0 +1,13 @@
+#!/bin/sh
+# Grava o estado de seguranca do Pi para o Zabbix ler (roda como root via timer)
+D=/var/lib/seg; mkdir -p $D
+fw=0; nft list table inet pi_fw >/dev/null 2>&1 && fw=1
+senha=$(sshd -T 2>/dev/null | awk "/^passwordauthentication /{print (\$2==\"yes\")?1:0}")
+root=$(sshd -T 2>/dev/null | awk "/^permitrootlogin /{print (\$2==\"no\")?0:1}")
+upd=$(apt list --upgradable 2>/dev/null | grep -c upgradable)
+reboot=0; [ -f /var/run/reboot-required ] && reboot=1
+auto=0; systemctl is-enabled unattended-upgrades >/dev/null 2>&1 && auto=1
+drop=$(nft list table inet pi_fw 2>/dev/null | awk "/counter packets/{for(i=1;i<=NF;i++) if(\$i==\"packets\") s+=\$(i+1)} END{print s+0}")
+ataques=$(python3 -c "import json;print(json.load(open(\"/usr/share/zabbix/rede/destinos/dados.json\"))[\"ataques\"][\"total\"])" 2>/dev/null || echo 0)
+printf "fw=%s\nssh_senha=%s\nssh_root=%s\nupdates=%s\nreboot=%s\nauto_update=%s\nfw_drops=%s\nataques=%s\n" "$fw" "${senha:-1}" "${root:-1}" "$upd" "$reboot" "$auto" "$drop" "$ataques" > $D/status.tmp
+mv $D/status.tmp $D/status; chmod 644 $D/status

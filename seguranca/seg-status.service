@@ -1,0 +1,6 @@
+[Unit]
+Description=Estado de seguranca do Pi para o Zabbix
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/seg-status
+Nice=15
