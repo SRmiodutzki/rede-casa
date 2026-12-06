@@ -1,0 +1,51 @@
+<!-- ===== painel: cortar internet por aparelho ===== -->
+<style>
+  #cortelink { font:inherit; font-size:12px; padding:4px 10px; border-radius:6px; border:1px solid #6a2d2d; background:#1b1d21; color:#ff7b72; cursor:pointer; margin-left:12px; }
+  #corte { position:fixed; inset:0; background:#000a; display:none; align-items:flex-start; justify-content:center; z-index:20; padding:60px 16px; }
+  #corte .box { background:#161b22; border:1px solid #30363d; border-radius:10px; width:min(520px,100%); max-height:80vh; overflow:auto; padding:14px 16px; color:#e6edf3; }
+  #corte h3 { margin:0 0 4px; font-size:16px; } #corte p { margin:0 0 10px; color:#8b949e; font-size:12px; }
+  #corte .ap { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid #21262d; font-size:13px; }
+  #corte .ap .n { flex:1; min-width:0; } #corte .ap .n small { color:#8b949e; display:block; }
+  #corte .ap.off .n { opacity:.55; }
+  #corte .sw { min-width:118px; padding:5px 8px; border-radius:6px; border:1px solid #2d6a43; background:#0f2a1a; color:#3fb950; cursor:pointer; font:inherit; font-size:12px; }
+  #corte .sw.cut { border-color:#6a2d2d; background:#2a0f0f; color:#ff7b72; }
+  #corte .x { float:right; background:none; border:0; color:#8b949e; font-size:20px; cursor:pointer; }
+</style>
+<div id="corte"><div class="box">
+  <button class="x" id="corteX" title="fechar">×</button>
+  <h3>🚫 Internet por aparelho</h3>
+  <p>Cortar só tira a internet: o aparelho continua na rede de casa (câmera segue gravando no Pi). Vale na hora.</p>
+  <div id="corteLista">carregando…</div>
+</div></div>
+<script>
+(function () {
+  var hdr = document.querySelector("header"), btn = document.createElement("button");
+  btn.id = "cortelink"; btn.textContent = "🚫 internet"; btn.title = "Cortar ou liberar internet de um aparelho";
+  hdr.insertBefore(btn, document.getElementById("calorlink") || document.getElementById("animtg"));
+  var ov = document.getElementById("corte"), lista = document.getElementById("corteLista");
+  function hdrs() { var h = { "Content-Type": "application/json" }; try { var t = sessionStorage.getItem("zbx_tok"); if (t) h.Authorization = "Bearer " + t; } catch (e) {} return h; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function carrega() {
+    fetch("api/aparelhos", { headers: hdrs(), credentials: "same-origin" }).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
+      .then(function (x) {
+        if (x[0] !== 200) { lista.textContent = x[1].erro || "erro"; return; }
+        lista.innerHTML = x[1].map(function (a) {
+          return '<div class="ap' + (a.online ? "" : " off") + '"><div class="n">' + esc(a.nome) + "<small>" + esc(a.ip) + (a.online ? " · na rede" : " · fora") + "</small></div>" +
+            '<button class="sw' + (a.bloqueado ? " cut" : "") + '" data-ip="' + esc(a.ip) + '" data-b="' + (a.bloqueado ? 1 : 0) + '">' + (a.bloqueado ? "⛔ sem internet" : "✅ com internet") + "</button></div>";
+        }).join("") || "nenhum aparelho";
+      }).catch(function (e) { lista.textContent = "erro: " + e.message; });
+  }
+  lista.addEventListener("click", function (ev) {
+    var b = ev.target.closest(".sw"); if (!b) return;
+    var cortar = b.dataset.b !== "1", nome = b.parentNode.querySelector(".n").firstChild.textContent;
+    if (cortar && !window.confirm("Cortar a internet de " + nome + "?")) return;
+    b.disabled = true; b.textContent = "…";
+    fetch("api/bloquear", { method: "POST", headers: hdrs(), credentials: "same-origin", body: JSON.stringify({ ip: b.dataset.ip, bloquear: cortar }) })
+      .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) alert(j.erro || "falhou"); carrega(); })
+      .catch(function (e) { alert("erro: " + e.message); carrega(); });
+  });
+  btn.onclick = function () { ov.style.display = "flex"; carrega(); };
+  document.getElementById("corteX").onclick = function () { ov.style.display = "none"; };
+  ov.addEventListener("click", function (e) { if (e.target === ov) ov.style.display = "none"; });
+})();
+</script>
