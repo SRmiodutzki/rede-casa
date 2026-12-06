@@ -1,0 +1,142 @@
+# Rede doméstica: documentação
+
+Documentação da rede de casa: MikroTik RB3011, Wi-Fi em VLAN, DNS com bloqueio de anúncios num Raspberry Pi, monitoramento com Zabbix e acesso remoto por WireGuard.
+
+> **Sem segredos.** Este repositório **não** contém senhas, logins, usuário PPPoE, chaves, hashes, comunidade SNMP, serial do roteador, DDNS ou IP público. MACs aparecem só com o prefixo do fabricante (`AA:BB:CC:XX:XX:XX`). O export do roteador passa por [`scripts/sanitizar.py`](scripts/sanitizar.py).
+
+## Visão geral
+
+```mermaid
+flowchart TB
+    NET((Internet)) --- ONU["ONU ZTE F6600P<br/>192.168.199.1"]
+    ONU -- "ether1 · PPPoE" --> RB["MikroTik RB3011UiAS<br/>RouterOS 7.25"]
+
+    RB -- "ether3 · LAN" --> PI["Raspberry Pi 3B+<br/>192.168.10.250<br/>AdGuard · Zabbix · GPS"]
+    RB -- "ether4 · LAN" --> MAC["Mac mini<br/>192.168.10.231"]
+    RB -- "ether2 · VLAN 20 untagged" --> MESH["Mesh ZTE H3601P<br/>modo ponte · 192.168.20.3"]
+
+    MESH -.-> PC["Notebook<br/>192.168.20.245"]
+    MESH -.-> CAM["Câmeras IP<br/>192.168.20.2 / .222 / .229"]
+    MESH -.-> CEL["Celulares, TVs<br/>DHCP 192.168.20.50-249"]
+
+    VPN["Clientes WireGuard<br/>10.9.0.0/24"] -. "UDP 50000" .-> RB
+```
+
+## Redes
+
+| Rede | Faixa | Gateway | Uso |
+|---|---|---|---|
+| LAN (cabo) | 192.168.10.0/24 | 192.168.10.1 | Pi, Mac mini, equipamentos confiáveis |
+| Wi-Fi (VLAN 20) | 192.168.20.0/24 | 192.168.20.1 | Tudo que conecta pelo mesh |
+| VPN WireGuard | 10.9.0.0/24 | 10.9.0.1 | Acesso remoto |
+| Containers (bridge `APP`) | 172.20.0.0/24 | 172.20.0.1 | Containers do RB (desativados, ver abaixo) |
+| Acesso à ONU | 192.168.199.0/24 | — | RB usa .250 para abrir o painel da ONU |
+
+DHCP: LAN `.50-.250`, Wi-Fi `.50-.249`, lease de 12h. Os equipamentos fixos têm lease estático.
+
+## Portas do RB3011
+
+| Porta | Nome | Ligado em |
+|---|---|---|
+| ether1 | WAN_UNIFIQUE | Fibra (ONU), PPPoE `LINK_UNIFIQUE`, MTU 1492 |
+| ether2 | WIFI | Mesh ZTE (untagged, PVID 20) |
+| ether3 | MAC | Raspberry Pi |
+| ether4 | — | Mac mini |
+| ether5 | LAN_5 | Bancada de testes, isolada e desativada |
+| ether6-10, sfp1 | — | Livres (desativadas) |
+
+`BRIDGE_LAN` usa `vlan-filtering=yes`, e a VLAN 20 vira a interface `VLAN20_WIFI`.
+
+## Equipamentos
+
+| Equipamento | IP | Função |
+|---|---|---|
+| MikroTik RB3011UiAS | 192.168.10.1 / 192.168.20.1 | Roteador, firewall, DHCP, DNS cache, WireGuard |
+| ONU ZTE F6600P | 192.168.199.1 | Fibra do provedor (bridge) |
+| Mesh ZTE H3601P | 192.168.20.3 | Wi-Fi, em modo controlador/ponte |
+| Raspberry Pi 3B+ (`gravador`) | 192.168.10.250 | AdGuard Home, Zabbix 7, GPS, gravação de câmeras |
+| Mac mini 2011 | 192.168.10.231 (cabo) | Estação de administração |
+| Notebook | 192.168.20.245 | Estação de administração |
+| Câmeras IP / DVR | 192.168.20.2, .222, .229 | Câmeras |
+
+## DNS
+
+```
+cliente ─► RB (porta 53, forçado por NAT) ─► AdGuard no Pi (192.168.10.250) ─► Quad9 / AdGuard DoH
+```
+
+- Todo DNS da LAN e do Wi-Fi é redirecionado para o RB (`DNS forcado AdGuard`), mesmo que o aparelho tente usar outro servidor. O próprio Pi fica fora dessa regra, para não criar um loop.
+- O RB só usa o Pi (`/ip dns servers=192.168.10.250`), sem DNS público de reserva.
+- O DNS-over-TLS/QUIC (porta 853) é bloqueado no Wi-Fi, para os aparelhos não driblarem o filtro.
+- AdGuard Home v1.0: modo de bloqueio `nxdomain`, listas AdGuard DNS, AdAway e HaGeZi Pro (cerca de 425 mil regras), upstreams DoH Quad9 e AdGuard sem filtro. O painel fica em `:3000` no Pi.
+
+> Se o Pi cair, a casa fica sem DNS. Essa foi uma escolha consciente, porque um DNS de reserva deixaria passar anúncios.
+
+## Firewall (resumo)
+
+**Entrada no roteador**
+- Aceita conexões estabelecidas, ping e WireGuard (UDP 50000).
+- SSH, Winbox e WebFig só para a lista `ADMIN` (Mac, notebook, VPN do notebook) e só a partir da LAN, da VPN e de 2 IPs do Wi-Fi.
+- Telnet, FTP, API e bandwidth-server desligados. MAC-Winbox só na LAN.
+- Bloqueia todo o resto que vem de fora.
+
+**Encaminhamento**
+- O Wi-Fi não acessa a LAN nem os containers. Exceções: o notebook e o Mac (administração) e o atalho `192.168.20.250 → Pi` (painel Zabbix).
+- A LAN não inicia conexões para o Wi-Fi. Exceção: o Pi, para o Zabbix monitorar.
+- A VPN acessa as redes internas, conforme o perfil do peer.
+- Containers não iniciam conexões para a LAN.
+- Fasttrack para conexões estabelecidas.
+- Da internet, só entra o que tem port forward explícito.
+
+**IPv6**: firewall próprio. Bloqueia tudo que vem de fora, aceitando só ICMPv6, DHCPv6-PD do provedor, traceroute e WireGuard.
+
+## Portas abertas para a internet
+
+| Porta | Destino | Motivo |
+|---|---|---|
+| UDP 50000 | RB | WireGuard |
+| TCP 8086 | Pi (nginx) | GPS / OwnTracks: só `/pub`, conteúdo criptografado |
+
+O Zabbix externo (8443) foi fechado em 29/11/2026. Agora o acesso é só pela VPN.
+
+## VPN (WireGuard)
+
+Uma interface `wireguard-native`, rede 10.9.0.0/24. Os peers têm dois perfis:
+
+| Perfil | Rotas liberadas |
+|---|---|
+| Acesso total (celular e notebook do dono) | 10.9.0.0/24, 192.168.10.0/24, 192.168.20.0/24, 172.20.0.0/24, 192.168.199.0/24 |
+| Só GPS | 192.168.10.250/32 (OwnTracks no Pi) |
+
+No notebook (Linux), a conexão `WG Casa` do NetworkManager não liga sozinha: ative só fora de casa.
+
+## Monitoramento (Zabbix no Pi)
+
+- Zabbix 7.0, com MariaDB, nginx e PHP-FPM.
+- O RB é lido por SNMP, restrito ao IP do Pi, e pela API REST com um usuário só de leitura (grupo `zabbix-leitura`).
+- No mapa da rede, o consumo por aparelho vem do Kid Control do RB, só no modo contagem, sem limites.
+- O Zabbix também monitora a ONU, o mesh, as câmeras, os celulares, o AdGuard e a latência do DNS.
+
+## Automação no RB
+
+- **`cgnat-watch`**, a cada 5 min: se o PPPoE receber um IP de CGNAT (100.64.0.0/10), reconecta, no máximo 4 vezes por hora, e registra no log.
+
+## Histórico e pendências
+
+- **01/12/2026:** o pendrive do RB (containers AdGuard, ntfy e Controle GPON) falhou com erro de I/O. O AdGuard foi migrado para o Pi.
+- **Pendente:**
+  - recuperar os dados do pendrive;
+  - migrar o ntfy e o Controle GPON para o Pi;
+  - remover os containers e a bridge `APP` do RB.
+
+## Arquivos
+
+- [`config/rb3011.rsc`](config/rb3011.rsc): export completo do RB, já limpo.
+- [`scripts/sanitizar.py`](scripts/sanitizar.py): limpa um export novo antes de publicar.
+
+Para atualizar:
+
+```sh
+ssh admin@192.168.10.1 '/export terse hide-sensitive' | python3 scripts/sanitizar.py > config/rb3011.rsc
+git diff   # confira antes de commitar
+```
