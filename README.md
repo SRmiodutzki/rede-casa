@@ -121,6 +121,26 @@ No notebook (Linux), a conexão `WG Casa` do NetworkManager não liga sozinha: a
 
 - **`cgnat-watch`**, a cada 5 min: se o PPPoE receber um IP de CGNAT (100.64.0.0/10), reconecta, no máximo 4 vezes por hora, e registra no log.
 
+## Globo: para onde a casa conecta
+
+![Globo ao vivo: mísseis saindo de casa para cada servidor](img/globo.gif)
+
+Página extra no Pi (`/rede/destinos/`), que também aparece como um globo girando dentro do mapa, ligado ao Pi. **Cada vez que um aparelho da casa manda dados para algum lugar, sai um "míssil" de casa até o servidor de destino**, com um anel de impacto quando chega, no estilo dos mapas de ataques hacker ao vivo.
+
+![Painel com países, empresas e aparelhos](img/destinos.jpg)
+
+**Como funciona**
+
+1. O coletor ([`destinos/coletor.py`](destinos/coletor.py), serviço systemd no Pi) lê a tabela de conexões do RB3011 a cada 10 s pela API REST, com um usuário só de leitura.
+2. Ele fica só com as conexões de aparelhos da casa para IPs públicos e localiza cada IP **offline**, com as bases DB-IP Lite (cidade e empresa/ASN, CC BY 4.0). Nada é enviado para fora.
+3. Ele junta o tráfego por destino, país, empresa e aparelho, e grava um `dados.json`.
+4. A página ([`destinos/index.html`](destinos/index.html), com [globe.gl](https://github.com/vasturiano/globe.gl)) lê o JSON e dispara um míssil para cada destino que recebeu bytes desde a última leitura.
+5. Lateral: países, empresas e aparelhos que mais trafegaram no dia, conexões abertas agora e filtro por aparelho. Para descobrir para onde a câmera chinesa ou a TV mandam dados, basta escolher o aparelho no filtro.
+
+Leve para um Raspberry Pi 3: o coletor usa uns 27 MB de RAM. O globo precisa de WebGL no navegador; em máquinas sem aceleração de vídeo, como um Mac antigo com OCLP sem Metal, ele não aparece.
+
+> Observação: muitos serviços (Google, Meta, Netflix) têm servidores no Brasil, então "Brasil" no gráfico não quer dizer empresa brasileira.
+
 ## Histórico e pendências
 
 - **01/12/2026:** o pendrive do RB (containers AdGuard, ntfy e Controle GPON) falhou com erro de I/O. O AdGuard foi migrado para o Pi.
@@ -133,6 +153,7 @@ No notebook (Linux), a conexão `WG Casa` do NetworkManager não liga sozinha: a
 
 - [`config/rb3011.rsc`](config/rb3011.rsc): export completo do RB, já limpo.
 - [`scripts/sanitizar.py`](scripts/sanitizar.py): limpa um export novo antes de publicar.
+- [`destinos/`](destinos/): coletor e página do globo "para onde a casa conecta".
 
 Para atualizar:
 
