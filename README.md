@@ -158,6 +158,73 @@ O mesmo globo mostra **as tentativas de invasão que o firewall bloqueou**: cada
 
 Não abre nenhuma porta nem muda o bloqueio: só desenha o que o firewall já bloqueava.
 
+## 🔥 Calor da internet
+
+![Mapa de calor do uso da internet por hora](img/calor.jpg)
+
+Página `/rede/calor/`: uma grade de **7 dias × 24 horas**, com a cor indicando o uso médio do link de fibra em cada hora. Passando o mouse, aparece também a maior rajada. Dá para ver download ou upload e alternar entre "últimos 7 dias" e "média por dia da semana". Os cartões mostram o pico, a maior rajada, a média, o horário mais pesado e **quanto do plano contratado (800 Mbps) foi usado**.
+
+- Roda inteiro no navegador, pela API do Zabbix (mesmo login do mapa): `trend.get` para as médias por hora e `history.get` para os dias recentes.
+- Itens `mapa.down[14]` e `mapa.up[14]` do RB3011 (interface PPPoE): histórico de 7 dias e tendência de 1 ano.
+- Código: [`calor/index.html`](calor/index.html).
+
+## 🚫 Cortar a internet de um aparelho
+
+![Painel para cortar ou liberar a internet por aparelho](img/corte.jpg)
+
+Botão **🚫 internet** no mapa. Abre a lista de aparelhos da casa (vinda do DHCP do RB), cada um com um botão **com internet / sem internet**.
+
+- Cortar só tira a **internet**: o aparelho continua na rede de casa. Por exemplo, uma câmera continua gravando no Pi sem falar com a China.
+- O corte é imediato: a API põe o IP na address-list `SEM_INTERNET` e derruba as conexões já abertas (que estariam em *fasttrack*).
+- No RB, uma regra no topo da chain forward: `drop src-address-list=SEM_INTERNET out-interface-list=WAN`. Ela fica antes das regras que liberam tráfego e do fasttrack.
+
+**Segurança do botão**
+- A API ([`painel/painel.py`](painel/painel.py)) só escuta em `127.0.0.1`, atrás do nginx, e **só aceita quem tem sessão válida no Zabbix**.
+- Usa um usuário próprio no RB, `painel`, com as políticas `read,write,api,rest-api`: sem SSH, Winbox, WebFig nem acesso a senhas, e **aceito só a partir do IP do Pi**.
+- Só mexe na lista `SEM_INTERNET`, só aceita IPs da LAN e do Wi-Fi e recusa o IP do roteador e do Pi.
+- Roda como um usuário de sistema sem shell e sem sudo, com o systemd travado (ver abaixo).
+
+## 🔒 Segurança do Raspberry Pi
+
+O Pi virou peça central (DNS, Zabbix, câmeras, GPS, botão de corte), então foi endurecido em 06/12/2026:
+
+| Problema encontrado | Correção | Arquivo |
+|---|---|---|
+| `sudo nmap -O *` liberado para o usuário do Zabbix (o nmap aceita scripts, então quem invadisse o Zabbix virava **root**) | Wrapper que só aceita **um IPv4 da rede de casa** e sudoers apontando para ele | [`zbx-nmap-os`](seguranca/zbx-nmap-os) |
+| Serviços novos (globo e botão de corte) rodando como root | Usuário de sistema `painelsvc` sem shell; systemd com `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, sem capabilities, só uma pasta gravável | [`systemd-servico-seguro.conf`](seguranca/systemd-servico-seguro.conf) |
+| 58 atualizações pendentes, nenhuma automática | `apt upgrade` + `unattended-upgrades` (segurança automática) | — |
+| SSH aceitava senha e login de root | **Só chave**, sem root, `MaxAuthTries 3` | [`sshd-so-chave.conf`](seguranca/sshd-so-chave.conf) |
+| Sem firewall no Pi: qualquer aparelho da rede de cabo chegava no SSH, no VNC e no painel do AdGuard | nftables: SSH, VNC, painel do AdGuard e agente Zabbix **só para PC, Mac e VPN do dono**; o resto (DNS, web, GPS) segue normal | [`nftables-pi.nft`](seguranca/nftables-pi.nft) |
+| Porta pública do GPS (8086) sem limite de tentativas | `limit_req` (20/min por IP, rajada de 10) e `limit_conn`, resposta 429 | [`nginx-limite-gps.conf`](seguranca/nginx-limite-gps.conf) |
+
+Já estava bom: o MariaDB escuta só em `127.0.0.1`, o RB isola o Wi-Fi da LAN, e o acesso externo ao Zabbix foi fechado (só pela VPN).
+
+## 📊 Painel no Grafana
+
+Painel completo em `http://192.168.10.250/grafana/` (nó laranja no mapa, ligado ao Pi, e botão **📊 grafana** no topo do `/rede`).
+
+![Painel Casa - Rede no Grafana](img/grafana.jpg)
+
+- **Agora:** download/upload, latência, anúncios bloqueados pelo AdGuard, tentativas barradas na RB, firewall do Pi e se o SSH aceita senha.
+- **Internet:** gráfico da fibra com linha tracejada nos 800 Mbps do plano, e latência Google/Cloudflare/DNS do Pi.
+- **Aparelhos:** download e upload por aparelho, e ranking de quem mais baixou.
+- **Equipamentos:** CPU do Pi e do RB, temperatura do RB e da ONU, e a tabela de problemas abertos no Zabbix.
+
+![Nó do Grafana no mapa ao vivo](img/grafana-mapa.jpg)
+
+Como foi montado (arquivos em [`grafana/`](grafana/)):
+
+- O Grafana escuta só em `127.0.0.1:3001`, e o nginx publica em `/grafana/`. A porta 3000 já é do AdGuard.
+- Visitante entra como **somente leitura**, sem login. Plugins não se atualizam sozinhos, e o serviço tem limite de memória (o Pi tem 1 GB).
+- Os dados vêm direto do banco do Zabbix por um usuário MariaDB **só leitura**. Ele entra pelo socket local (`unix_socket`), sem senha, e só vê as tabelas de itens, histórico e problemas.
+- O painel é gerado por [`gerar_painel.py`](grafana/gerar_painel.py) e carregado por provisioning ([`fonte-zabbix-db.yaml`](grafana/fonte-zabbix-db.yaml), [`painel-provider.yaml`](grafana/painel-provider.yaml)).
+
+### Status de segurança no Zabbix
+
+O [`seg-status`](seguranca/seg-status) roda a cada 5 minutos e grava o estado do Pi. O agente Zabbix lê esse estado com a chave `seg[...]`: firewall ativo, SSH com senha ou root, atualizações pendentes, se precisa reiniciar, atualização automática e tentativas barradas hoje.
+
+Alertas criados: **firewall do Pi desligado** (alta), **SSH aceitando senha** (média) e **Pi precisa reiniciar** (info).
+
 ## Histórico e pendências
 
 - **01/12/2026:** o pendrive do RB (containers AdGuard, ntfy e Controle GPON) falhou com erro de I/O. O AdGuard foi migrado para o Pi.
@@ -171,6 +238,10 @@ Não abre nenhuma porta nem muda o bloqueio: só desenha o que o firewall já bl
 - [`config/rb3011.rsc`](config/rb3011.rsc): export completo do RB, já limpo.
 - [`scripts/sanitizar.py`](scripts/sanitizar.py): limpa um export novo antes de publicar.
 - [`destinos/`](destinos/): coletor e página do globo "para onde a casa conecta".
+- [`calor/`](calor/): mapa de calor do uso da internet.
+- [`painel/`](painel/): API e botão para cortar a internet por aparelho.
+- [`seguranca/`](seguranca/): firewall, SSH, systemd, nginx e status de segurança do Pi.
+- [`grafana/`](grafana/): painel do Grafana e a fonte de dados (Zabbix, só leitura).
 
 Para atualizar:
 
