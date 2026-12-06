@@ -1,0 +1,9 @@
+# /etc/grafana/provisioning/dashboards/casa.yaml
+apiVersion: 1
+providers:
+  - name: casa
+    folder: Casa
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

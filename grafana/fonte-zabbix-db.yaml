@@ -1,0 +1,15 @@
+# /etc/grafana/provisioning/datasources/zabbix-db.yaml
+# Usuário MariaDB "grafana" só-leitura, autenticado pelo socket local (sem senha).
+apiVersion: 1
+datasources:
+  - name: Zabbix (banco)
+    uid: zabbix-db
+    type: mysql
+    url: /run/mysqld/mysqld.sock
+    user: grafana
+    jsonData:
+      database: zabbix
+      maxOpenConns: 6
+      timeInterval: 1m
+    isDefault: true
+    editable: false
