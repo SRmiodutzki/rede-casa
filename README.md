@@ -141,6 +141,23 @@ Leve para um Raspberry Pi 3: o coletor usa uns 27 MB de RAM. O globo precisa de 
 
 > Observação: muitos serviços (Google, Meta, Netflix) têm servidores no Brasil, então "Brasil" no gráfico não quer dizer empresa brasileira.
 
+### 🔴 Ataques chegando (reais)
+
+![Ataques bloqueados chegando como mísseis vermelhos](img/ataques.gif)
+
+O mesmo globo mostra **as tentativas de invasão que o firewall bloqueou**: cada uma vira um míssil vermelho saindo do país do atacante até a casa, com um anel vermelho de impacto. Não é simulação: são robôs que varrem a internet o tempo todo atrás de portas abertas (SSH, Telnet, Área remota, VoIP, câmeras...). O IP de casa leva dezenas de milhares dessas tentativas por semana.
+
+![Painel com ataques por país e porta](img/ataques.jpg)
+
+**Como funciona**
+
+- As regras de bloqueio do RB3011 (entrada vinda da internet) têm `log=yes log-prefix=ATQ`.
+- Uma ação de log manda só o tópico `firewall` por syslog UDP para o Pi (porta 5514). Esses registros não entram no log em memória do RB.
+- O coletor escuta essa porta, aceita mensagens só do IP do roteador, extrai o IP de origem, o protocolo e a porta de destino, localiza o IP offline e conta por país e serviço.
+- A página dispara os mísseis vermelhos para os ataques novos e mostra o placar do dia na lateral.
+
+Não abre nenhuma porta nem muda o bloqueio: só desenha o que o firewall já bloqueava.
+
 ## Histórico e pendências
 
 - **01/12/2026:** o pendrive do RB (containers AdGuard, ntfy e Controle GPON) falhou com erro de I/O. O AdGuard foi migrado para o Pi.
