@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Localização - Casa</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --bg:#14161c; --card:#1e2129; --txt:#e8eaf0; --sub:#9aa0ad; --linha:#ffffff14; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:14px -apple-system,system-ui,sans-serif; }
+  #map { position:absolute; inset:0; }
+  #painel { position:absolute; z-index:1000; top:12px; right:12px; width:280px; max-height:calc(100% - 24px); overflow:auto;
+            background:var(--card); border-radius:10px; padding:10px 12px; box-shadow:0 4px 16px #0008; }
+  h1 { font-size:15px; margin:0 0 8px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--sub); margin:12px 0 4px; }
+  .linha { display:flex; gap:8px; align-items:center; padding:6px 0; border-top:1px solid var(--linha); cursor:pointer; }
+  .bola { width:12px; height:12px; border-radius:50%; flex:none; }
+  .sub { color:var(--sub); font-size:12px; }
+  .velho { color:#F39C12; }
+  .controles { display:flex; gap:6px; align-items:center; }
+  input[type=date], button { background:#2a2e38; color:var(--txt); border:1px solid #3a3f4b; border-radius:6px; padding:5px 8px; font:inherit; }
+  button { cursor:pointer; } button.ativo { background:#3498DB; border-color:#3498DB; }
+  #dica { display:none; position:absolute; z-index:1000; top:12px; left:50%; transform:translateX(-50%); background:#3498DB; color:#fff;
+          padding:8px 14px; border-radius:8px; font-weight:600; }
+  .pino { width:18px; height:18px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 6px #000a; }
+  .parada { width:20px; height:20px; border-radius:50%; border:2px solid #fff; color:#fff; font:700 11px/20px system-ui; text-align:center; box-shadow:0 0 4px #000a; }
+  .rotulo { background:#000c; color:#fff; border:0; border-radius:6px; font-weight:600; }
+  .leaflet-popup-content { font:13px system-ui; }
+  @media (max-width:560px){ #painel{ left:12px; right:12px; width:auto; top:auto; bottom:16px; max-height:45%; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="dica">Toque no mapa onde fica o lugar</div>
+<div id="painel">
+  <h1>📍 Localização</h1>
+  <div class="controles">
+    <input type="date" id="dia">
+    <button id="hoje">Hoje</button>
+  </div>
+  <h2>Celulares</h2><div id="lista">carregando…</div>
+  <h2>Paradas do dia</h2><div id="paradas"></div>
+  <h2>Lugares (avisos)</h2><div id="lugares"></div>
+  <button id="addLugar" style="margin-top:6px;width:100%">+ Adicionar lugar</button>
+  <h2>Chegadas e saídas</h2><div id="eventos"></div>
+  <div class="sub" id="atual" style="margin-top:8px"></div>
+</div>
+<script>
+const map = L.map('map').setView([-27.0, -49.0], 12);
+const camRua = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap' });
+const camSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Imagens © Esri' });
+const camNomes = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom:19 });
+const camSatNomes = L.layerGroup([camSat, camNomes]);
+let camSalva = 'sat'; try { camSalva = localStorage.getItem('mapaCamada') || 'sat'; } catch(e) {}
+({sat: camSatNomes, rua: camRua}[camSalva] || camSatNomes).addTo(map);
+L.control.layers({ 'Satélite': camSatNomes, 'Mapa': camRua }, null, { position:'topright' }).addTo(map);
+map.on('baselayerchange', e => { try { localStorage.setItem('mapaCamada', e.layer === camRua ? 'rua' : 'sat'); } catch(err) {} });
+const camDia = L.layerGroup().addTo(map), camAgora = L.layerGroup().addTo(map), camLugares = L.layerGroup().addTo(map);
+const $ = id => document.getElementById(id);
+const hojeStr = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const hora = t => new Date(t*1000).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+const dur = s => { const h = Math.floor(s/3600), m = Math.round(s%3600/60); return h ? `${h}h${String(m).padStart(2,'0')}` : `${m} min`; };
+const haQuanto = s => s < 90 ? 'agora' : s < 3600 ? Math.round(s/60)+' min atrás' : s < 86400 ? Math.round(s/3600)+' h atrás' : Math.round(s/86400)+' dias atrás';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let enquadrou = false, modoLugar = false;
+$('dia').value = hojeStr(); $('dia').max = hojeStr();
+
+async function get(u){ return (await fetch(u, {cache:'no-store'})).json(); }
+
+async function carregaAgora(){
+  const j = await get('/api/last');
+  camAgora.clearLayers(); const lista = $('lista'); lista.innerHTML = ''; const b = [];
+  for (const d of j.devices){
+    if (!d.last) continue;
+    const ll = [d.last.lat, d.last.lon], idade = j.now - d.last.tst; b.push(ll);
+    if ($('dia').value === hojeStr()){
+      L.circle(ll, { radius:d.last.acc||10, color:d.cor, weight:1, fillOpacity:.12 }).addTo(camAgora);
+      L.marker(ll, { icon:L.divIcon({ className:'', html:`<div class="pino" style="background:${d.cor}"></div>`, iconSize:[24,24], iconAnchor:[12,12] }), zIndexOffset:1000 })
+        .bindTooltip(esc(d.nome), { permanent:true, direction:'right', offset:[12,0], className:'rotulo' }).addTo(camAgora);
+    }
+    const bat = d.last.batt != null ? ` · 🔋 ${d.last.batt}%${d.last.bs == 2 ? ' ⚡' : ''}` : '';
+    const el = document.createElement('div'); el.className = 'linha';
+    el.innerHTML = `<span class="bola" style="background:${d.cor}"></span><div><b>${esc(d.nome)}</b>
+      <div class="sub ${idade > 1800 ? 'velho' : ''}">${haQuanto(idade)} · ±${d.last.acc||'?'} m${bat}</div></div>`;
+    el.onclick = () => map.setView(ll, 16); lista.appendChild(el);
+  }
+  if (!lista.children.length) lista.innerHTML = '<div class="sub">nenhum celular enviou posição ainda</div>';
+  if (!enquadrou && b.length){ map.fitBounds(b, { padding:[60,60], maxZoom:16 }); enquadrou = true; }
+}
+
+async function carregaDia(){
+  const j = await get('/api/day?date=' + $('dia').value);
+  camDia.clearLayers(); const lp = $('paradas'); lp.innerHTML = ''; const b = [];
+  for (const d of j.devices){
+    if (d.track.length > 1) L.polyline(d.track.map(t => [t[0], t[1]]), { color:d.cor, weight:4, opacity:.7 }).addTo(camDia);
+    d.track.forEach(t => b.push([t[0], t[1]]));
+    d.stops.forEach((s, i) => {
+      const txt = `<b>${esc(d.nome)}</b><br>${s.lugar ? '📌 '+esc(s.lugar)+'<br>' : ''}Parado ${hora(s.start)} – ${s.ongoing ? 'agora' : hora(s.end)}<br>(${dur(s.end - s.start)})`;
+      L.marker([s.lat, s.lon], { icon:L.divIcon({ className:'', html:`<div class="parada" style="background:${d.cor}">${i+1}</div>`, iconSize:[24,24], iconAnchor:[12,12] }) })
+        .bindPopup(txt).addTo(camDia);
+      const el = document.createElement('div'); el.className = 'linha';
+      el.innerHTML = `<span class="parada" style="background:${d.cor};width:18px;height:18px;line-height:18px;flex:none">${i+1}</span>
+        <div><b>${s.lugar ? esc(s.lugar) : 'Parada'}</b> <span class="sub">${esc(d.nome)}</span>
+        <div class="sub">${hora(s.start)} – ${s.ongoing ? 'agora' : hora(s.end)} · ${dur(s.end - s.start)}</div></div>`;
+      el.onclick = () => map.setView([s.lat, s.lon], 17); lp.appendChild(el);
+    });
+  }
+  if (!lp.children.length) lp.innerHTML = '<div class="sub">nenhuma parada de 10+ min</div>';
+  if ($('dia').value !== hojeStr() && b.length) map.fitBounds(b, { padding:[60,60], maxZoom:16 });
+}
+
+async function carregaLugares(){
+  const ps = await get('/api/places');
+  camLugares.clearLayers(); const ll = $('lugares'); ll.innerHTML = '';
+  for (const p of ps){
+    L.circle([p.lat, p.lon], { radius:p.r, color:'#F39C12', weight:2, dashArray:'6 6', fillOpacity:.06 })
+      .bindTooltip('📌 '+esc(p.name), { permanent:true, direction:'center', className:'rotulo' }).addTo(camLugares);
+    const el = document.createElement('div'); el.className = 'linha';
+    el.innerHTML = `<span>📌</span><div style="flex:1"><b>${esc(p.name)}</b><div class="sub">raio ${p.r} m</div></div><button title="Apagar">🗑</button>`;
+    el.querySelector('div').onclick = () => map.setView([p.lat, p.lon], 16);
+    el.querySelector('button').onclick = async () => {
+      if (!confirm('Apagar o lugar "' + p.name + '"?')) return;
+      await fetch('/api/places', { method:'POST', body:JSON.stringify({ delete:p.id }) }); carregaLugares();
+    };
+    ll.appendChild(el);
+  }
+  if (!ps.length) ll.innerHTML = '<div class="sub">nenhum lugar. Adicione Casa, Trabalho…</div>';
+}
+
+async function carregaEventos(){
+  const ev = await get('/api/events'); const le = $('eventos'); le.innerHTML = '';
+  ev.slice(0, 15).forEach(e => {
+    const d = new Date(e.t*1000);
+    const el = document.createElement('div'); el.className = 'linha'; el.style.cursor = 'default';
+    el.innerHTML = `<span>${e.ev === 'chegou' ? '🏠' : '🚶'}</span><div>${esc(e.nome)} <b>${e.ev}</b> ${e.ev === 'chegou' ? 'em' : 'de'} <b>${esc(e.lugar)}</b>
+      <div class="sub">${d.toLocaleDateString('pt-BR')} ${hora(e.t)}</div></div>`;
+    le.appendChild(el);
+  });
+  if (!ev.length) le.innerHTML = '<div class="sub">nenhum ainda</div>';
+}
+
+$('addLugar').onclick = () => { modoLugar = !modoLugar; $('addLugar').classList.toggle('ativo', modoLugar); $('dica').style.display = modoLugar ? 'block' : 'none'; };
+map.on('click', async e => {
+  if (!modoLugar) return;
+  modoLugar = false; $('addLugar').classList.remove('ativo'); $('dica').style.display = 'none';
+  const name = prompt('Nome do lugar (ex.: Casa, Trabalho):'); if (!name) return;
+  const r = parseInt(prompt('Raio em metros (padrão 150):', '150')) || 150;
+  await fetch('/api/places', { method:'POST', body:JSON.stringify({ name, r, lat:e.latlng.lat, lon:e.latlng.lng }) });
+  carregaLugares(); carregaDia();
+});
+$('dia').onchange = () => { carregaAgora(); carregaDia(); };
+$('hoje').onclick = () => { $('dia').value = hojeStr(); enquadrou = false; tudo(); };
+
+async function tudo(){
+  try { await Promise.all([carregaAgora(), carregaDia(), carregaLugares(), carregaEventos()]);
+        $('atual').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR'); }
+  catch(e){ $('atual').textContent = 'sem conexão com o Pi'; }
+}
+tudo();
+setInterval(() => { if ($('dia').value === hojeStr()) { carregaAgora(); carregaDia(); carregaEventos(); $('atual').textContent = 'atualizado ' + new Date().toLocaleTimeString('pt-BR'); } }, 30000);
+</script>
+</body>
+</html>
