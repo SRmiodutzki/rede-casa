@@ -1,0 +1,21 @@
+#!/bin/bash
+# Guarda gravacoes das cameras por 7 dias; protege o disco do banco (sda2) e o SD.
+set -u
+CAM=/var/lib/cameras; ESP=/var/lib/cam-espera; DIAS=7
+uso() { df --output=pcent "$1" | tail -1 | tr -dc 0-9; }
+# 1) apaga o que tem mais de 7 dias
+find "$CAM" "$ESP" -type f -name "*.ts" -mtime +$((DIAS-1)) -delete 2>/dev/null
+# 2) disco do banco acima de 90%: move as mais antigas para o SD ate 85%
+if [ "$(uso $CAM)" -gt 90 ]; then
+  find "$CAM" -type f -name "*.ts" -mmin +10 -printf "%T@ %p\n" | sort -n | cut -d" " -f2- | while read -r f; do
+    [ "$(uso $CAM)" -le 85 ] && break
+    d="$ESP/$(basename "$(dirname "$f")")"; mkdir -p "$d"; mv "$f" "$d/"
+  done
+fi
+# 3) SD acima de 85%: apaga as mais antigas da espera ate 80%
+if [ "$(uso /)" -gt 85 ]; then
+  find "$ESP" -type f -name "*.ts" -printf "%T@ %p\n" | sort -n | cut -d" " -f2- | while read -r f; do
+    [ "$(uso /)" -le 80 ] && break; rm -f "$f"
+  done
+fi
+logger -t limpa-cameras "sda2=$(uso $CAM)% sd=$(uso /)%"

@@ -1,0 +1,7 @@
+[Unit]
+Description=Limpa gravacoes das cameras (7 dias)
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/local/sbin/limpa-cameras

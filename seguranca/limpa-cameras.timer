@@ -1,0 +1,7 @@
+[Unit]
+Description=Limpa gravacoes das cameras a cada 30 min
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+[Install]
+WantedBy=timers.target
