@@ -694,7 +694,7 @@
   {
    "id": 13,
    "type": "row",
-   "title": "Aparelhos",
+   "title": "Teste de velocidade (a cada 2 h, medido pelo Pi)",
    "collapsed": false,
    "gridPos": {
     "x": 0,
@@ -706,6 +706,478 @@
   },
   {
    "id": 14,
+   "type": "stat",
+   "title": "↓ Último teste",
+   "datasource": {
+    "type": "mysql",
+    "uid": "zabbix-db"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 15,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT clock AS time, value FROM history WHERE itemid=51011 AND clock > UNIX_TIMESTAMP()-86400 ORDER BY clock DESC LIMIT 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Mbps",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 100
+       },
+       {
+        "color": "green",
+        "value": 150
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 15,
+   "type": "stat",
+   "title": "↑ Último teste",
+   "datasource": {
+    "type": "mysql",
+    "uid": "zabbix-db"
+   },
+   "gridPos": {
+    "x": 4,
+    "y": 15,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT clock AS time, value FROM history WHERE itemid=51012 AND clock > UNIX_TIMESTAMP()-86400 ORDER BY clock DESC LIMIT 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Mbps",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 50
+       },
+       {
+        "color": "green",
+        "value": 100
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 16,
+   "type": "stat",
+   "title": "Ping do teste",
+   "datasource": {
+    "type": "mysql",
+    "uid": "zabbix-db"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 15,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT clock AS time, value FROM history WHERE itemid=51013 AND clock > UNIX_TIMESTAMP()-86400 ORDER BY clock DESC LIMIT 1"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 30
+       },
+       {
+        "color": "red",
+        "value": 80
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 17,
+   "type": "stat",
+   "title": "↓ Média 7 dias",
+   "datasource": {
+    "type": "mysql",
+    "uid": "zabbix-db"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 15,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT UNIX_TIMESTAMP() AS time, AVG(value) AS value FROM history WHERE itemid=51011 AND clock > UNIX_TIMESTAMP()-7*86400"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Mbps",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 100
+       },
+       {
+        "color": "green",
+        "value": 150
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 18,
+   "type": "stat",
+   "title": "↓ Pior dos 7 dias",
+   "datasource": {
+    "type": "mysql",
+    "uid": "zabbix-db"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 15,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT UNIX_TIMESTAMP() AS time, MIN(value) AS value FROM history WHERE itemid=51011 AND clock > UNIX_TIMESTAMP()-7*86400"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Mbps",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 100
+       },
+       {
+        "color": "green",
+        "value": 150
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 19,
+   "type": "stat",
+   "title": "↑ Média 7 dias",
+   "datasource": {
+    "type": "mysql",
+    "uid": "zabbix-db"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 15,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table",
+     "rawSql": "SELECT UNIX_TIMESTAMP() AS time, AVG(value) AS value FROM history WHERE itemid=51012 AND clock > UNIX_TIMESTAMP()-7*86400"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Mbps",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 50
+       },
+       {
+        "color": "green",
+        "value": 100
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 20,
+   "type": "timeseries",
+   "title": "Histórico dos testes (cada ponto = 1 teste)",
+   "datasource": {
+    "type": "mysql",
+    "uid": "zabbix-db"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 19,
+    "w": 24,
+    "h": 7
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "time_series",
+     "rawSql": "SELECT clock AS time, value AS \"Download\" FROM history WHERE itemid=51011 AND $__unixEpochFilter(clock) ORDER BY clock"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "mysql",
+      "uid": "zabbix-db"
+     },
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "time_series",
+     "rawSql": "SELECT clock AS time, value AS \"Upload\" FROM history WHERE itemid=51012 AND $__unixEpochFilter(clock) ORDER BY clock"
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Mbps",
+     "custom": {
+      "fillOpacity": 8,
+      "lineWidth": 2,
+      "showPoints": "always",
+      "pointSize": 6,
+      "spanNulls": true,
+      "lineInterpolation": "linear"
+     }
+    },
+    "overrides": []
+   },
+   "timeFrom": "7d"
+  },
+  {
+   "id": 21,
+   "type": "row",
+   "title": "Aparelhos",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 26,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 22,
    "type": "timeseries",
    "title": "Download por aparelho",
    "datasource": {
@@ -714,7 +1186,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 15,
+    "y": 27,
     "w": 16,
     "h": 8
    },
@@ -753,7 +1225,7 @@
    }
   },
   {
-   "id": 15,
+   "id": 23,
    "type": "bargauge",
    "title": "Quem mais baixou (média no período)",
    "datasource": {
@@ -762,7 +1234,7 @@
    },
    "gridPos": {
     "x": 16,
-    "y": 15,
+    "y": 27,
     "w": 8,
     "h": 8
    },
@@ -801,7 +1273,7 @@
    }
   },
   {
-   "id": 16,
+   "id": 24,
    "type": "timeseries",
    "title": "Upload por aparelho",
    "datasource": {
@@ -810,7 +1282,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 23,
+    "y": 35,
     "w": 24,
     "h": 7
    },
@@ -849,20 +1321,20 @@
    }
   },
   {
-   "id": 17,
+   "id": 25,
    "type": "row",
    "title": "Equipamentos e segurança",
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 30,
+    "y": 42,
     "w": 24,
     "h": 1
    },
    "panels": []
   },
   {
-   "id": 18,
+   "id": 26,
    "type": "timeseries",
    "title": "CPU (%)",
    "datasource": {
@@ -871,7 +1343,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 31,
+    "y": 43,
     "w": 8,
     "h": 8
    },
@@ -932,7 +1404,7 @@
    }
   },
   {
-   "id": 19,
+   "id": 27,
    "type": "timeseries",
    "title": "Temperatura (°C)",
    "datasource": {
@@ -941,7 +1413,7 @@
    },
    "gridPos": {
     "x": 8,
-    "y": 31,
+    "y": 43,
     "w": 8,
     "h": 8
    },
@@ -991,7 +1463,7 @@
    }
   },
   {
-   "id": 20,
+   "id": 28,
    "type": "timeseries",
    "title": "Tentativas barradas na RB (acumulado do dia)",
    "datasource": {
@@ -1000,7 +1472,7 @@
    },
    "gridPos": {
     "x": 16,
-    "y": 31,
+    "y": 43,
     "w": 8,
     "h": 8
    },
@@ -1039,7 +1511,7 @@
    }
   },
   {
-   "id": 21,
+   "id": 29,
    "type": "table",
    "title": "Problemas abertos no Zabbix",
    "datasource": {
@@ -1048,7 +1520,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 39,
+    "y": 51,
     "w": 24,
     "h": 6
    },

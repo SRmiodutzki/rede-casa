@@ -87,6 +87,32 @@ painel.append(ts("Internet: download e upload", [alvo(serie(50949, "Download")),
 painel.append(ts("Latência (ms)", [alvo(serie(50956, "Google")), alvo(serie(50955, "Cloudflare"), "B"),
                                    alvo(serie(50957, "DNS do Pi"), "C")], 16, y, w=8, unit="ms"))
 y += 8
+# Teste de velocidade: o Pi roda speedtest a cada 2 h (cron) e o Zabbix guarda o resultado
+def media_dias(itemid, dias, fn="AVG"):
+    return (f"SELECT UNIX_TIMESTAMP() AS time, {fn}(value) AS value FROM history "
+            f"WHERE itemid={itemid} AND clock > UNIX_TIMESTAMP()-{dias}*86400")
+
+VEL = [{"color": VERMELHO, "value": None}, {"color": AMARELO, "value": 100}, {"color": VERDE, "value": 150}]
+painel.append(linha("Teste de velocidade (a cada 2 h, medido pelo Pi)", y)); y += 1
+painel += [
+    stat("↓ Último teste", ultimo(51011), 0, y, w=4, unit="Mbps", dec=0, cores=VEL),
+    stat("↑ Último teste", ultimo(51012), 4, y, w=4, unit="Mbps", dec=0,
+         cores=[{"color": VERMELHO, "value": None}, {"color": AMARELO, "value": 50}, {"color": VERDE, "value": 100}]),
+    stat("Ping do teste", ultimo(51013), 8, y, w=4, unit="ms", dec=0,
+         cores=[{"color": VERDE, "value": None}, {"color": AMARELO, "value": 30}, {"color": VERMELHO, "value": 80}]),
+    stat("↓ Média 7 dias", media_dias(51011, 7), 12, y, w=4, unit="Mbps", dec=0, cores=VEL),
+    stat("↓ Pior dos 7 dias", media_dias(51011, 7, "MIN"), 16, y, w=4, unit="Mbps", dec=0, cores=VEL),
+    stat("↑ Média 7 dias", media_dias(51012, 7), 20, y, w=4, unit="Mbps", dec=0,
+         cores=[{"color": VERMELHO, "value": None}, {"color": AMARELO, "value": 50}, {"color": VERDE, "value": 100}]),
+]
+y += 4
+_vel = ts("Histórico dos testes (cada ponto = 1 teste)", [alvo(serie(51011, "Download")), alvo(serie(51012, "Upload"), "B")],
+          0, y, w=24, h=7, unit="Mbps",
+          extra={"custom": {"fillOpacity": 8, "lineWidth": 2, "showPoints": "always", "pointSize": 6,
+                            "spanNulls": True, "lineInterpolation": "linear"}})
+_vel["timeFrom"] = "7d"
+painel.append(_vel)
+y += 7
 painel.append(linha("Aparelhos", y)); y += 1
 painel.append(ts("Download por aparelho", [alvo(DISP.format(s="download", k="down"))], 0, y, w=16, unit="Mbps"))
 painel.append({"id": nid(), "type": "bargauge", "title": "Quem mais baixou (média no período)", "datasource": DS,
