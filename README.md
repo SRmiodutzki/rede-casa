@@ -275,6 +275,19 @@ No topo à direita fica o **período** (padrão: últimas 6 horas; dá para troc
 - **Internet: download e upload** (esquerda): o uso da fibra ao longo do tempo. Verde = download, amarelo = upload. A linha tracejada vermelha em **800 Mbps** é o limite do plano; se o gráfico encosta nela, a internet está no talo.
 - **Latência (ms)** (direita): tempo de resposta até o Google (verde), Cloudflare (amarelo) e o DNS do próprio Pi (azul). Linha baixa e reta = internet saudável. Picos isolados (como o de 1 s) são um instante de lentidão; picos seguidos indicam problema na operadora ou rede cheia.
 
+#### 2b. Teste de velocidade (a cada 2 h)
+
+![Teste de velocidade](img/grafana-velocidade.jpg)
+
+O Pi roda o `speedtest` a cada 2 horas (cron) e o Zabbix guarda cada resultado. Serve de prova para reclamar com a operadora.
+
+- **Último teste** (download, upload, ping): o resultado mais recente.
+- **Média 7 dias** e **Pior dos 7 dias**: o que a operadora entregou na semana. O pior valor em vermelho mostra quando a internet caiu de verdade.
+- **Histórico dos testes**: cada ponto é um teste, sempre dos últimos 7 dias, independente do período escolhido no topo.
+- Cores do download: vermelho abaixo de 100 Mbps, amarelo até 150, verde acima. Upload: vermelho abaixo de 50.
+
+> **Limite:** o Raspberry Pi 3B+ tem rede de no máximo ~300 Mbps, então ele **nunca vai medir os 800 Mbps** do plano. O teste mostra quedas e variações, não o máximo da fibra. Se a casa estiver usando a internet na hora do teste, o resultado também cai.
+
 #### 3. Aparelhos: quem está usando a internet
 
 ![Download por aparelho e ranking](img/grafana-aparelhos.jpg)
