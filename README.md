@@ -212,10 +212,52 @@ Painel completo em `http://192.168.10.250/grafana/` (nó laranja no mapa, ligado
 
 ![Painel Casa - Rede no Grafana](img/grafana.jpg)
 
-- **Agora:** download/upload, latência, anúncios bloqueados pelo AdGuard, tentativas barradas na RB, firewall do Pi e se o SSH aceita senha.
-- **Internet:** gráfico da fibra com linha tracejada nos 800 Mbps do plano, e latência Google/Cloudflare/DNS do Pi.
-- **Aparelhos:** download e upload por aparelho, e ranking de quem mais baixou.
-- **Equipamentos:** CPU do Pi e do RB, temperatura do RB e da ONU, e a tabela de problemas abertos no Zabbix.
+### Como ler o painel, parte por parte
+
+No topo à direita fica o **período** (padrão: últimas 6 horas; dá para trocar para 24h, 7 dias…) e o **Refresh**, que atualiza sozinho a cada 1 minuto. Os dados vêm do Zabbix, que coleta a cada 1 minuto.
+
+#### 1. Agora: os números do momento
+
+![Linha "Agora"](img/grafana-agora.jpg)
+
+| Quadro | O que mostra | Cores |
+|---|---|---|
+| ↓ Download agora | Quanto a casa inteira está baixando neste minuto (porta da fibra na RB3011). | Azul (só informação) |
+| ↑ Upload agora | Quanto a casa está enviando. | Azul |
+| Latência Google | Tempo de ida e volta até o Google. É o "lag". | Verde < 40 ms, amarelo até 100 ms, vermelho acima |
+| Anúncios bloqueados hoje | Quantos pedidos de anúncio/rastreador o AdGuard bloqueou desde meia-noite. | Roxo |
+| % DNS bloqueado | De todos os nomes de site pedidos hoje, quantos % eram propaganda/rastreio. | Roxo |
+| Tentativas barradas hoje | Quantas conexões de fora (robôs da internet procurando porta aberta) o firewall da RB derrubou hoje. É normal ter milhares. | Verde < 2.000, amarelo até 10.000, vermelho acima |
+| Firewall do Pi | Se o firewall do Raspberry Pi está ativo. | Verde "Ligado" / vermelho "DESLIGADO" |
+| SSH aceita senha? | Se o Pi aceita login por senha no SSH (o certo é **Não**, só chave). | Verde "Não" / vermelho "SIM" |
+
+#### 2. Internet (fibra 800 Mbps)
+
+![Internet e latência](img/grafana-internet.jpg)
+
+- **Internet: download e upload** (esquerda): o uso da fibra ao longo do tempo. Verde = download, amarelo = upload. A linha tracejada vermelha em **800 Mbps** é o limite do plano; se o gráfico encosta nela, a internet está no talo.
+- **Latência (ms)** (direita): tempo de resposta até o Google (verde), Cloudflare (amarelo) e o DNS do próprio Pi (azul). Linha baixa e reta = internet saudável. Picos isolados (como o de 1 s) são um instante de lentidão; picos seguidos indicam problema na operadora ou rede cheia.
+
+#### 3. Aparelhos: quem está usando a internet
+
+![Download por aparelho e ranking](img/grafana-aparelhos.jpg)
+
+- **Download por aparelho**: uma linha colorida por aparelho (nomes na legenda embaixo). Mostra quem puxou banda e quando. Clicar num nome da legenda deixa só aquele aparelho no gráfico.
+- **Quem mais baixou (média no período)**: ranking do período escolhido, do que mais usou para o que menos usou. Vermelho = mais uso, verde = pouco.
+- Os números vêm da RB3011 (contadores por IP, "kid control"), lidos pelo Zabbix via REST.
+
+![Upload por aparelho](img/grafana-upload.jpg)
+
+- **Upload por aparelho**: o mesmo, mas do que cada aparelho **envia**. Câmeras e o Pi aparecem aqui porque mandam vídeo/backup; um aparelho comum com upload alto e constante merece atenção.
+
+#### 4. Equipamentos e segurança
+
+![CPU, temperatura, tentativas barradas e problemas](img/grafana-equipamentos.jpg)
+
+- **CPU (%)**: uso do processador do Raspberry Pi (verde) e dos 2 núcleos da RB3011 (amarelo/azul). O Pi fica alto porque grava as câmeras e roda o Zabbix; a RB tranquila fica abaixo de 30%.
+- **Temperatura (°C)**: RB3011 (verde) e o módulo óptico da ONU (amarelo). Entre 25 e 45 °C está ótimo.
+- **Tentativas barradas na RB (acumulado do dia)**: o contador de ataques bloqueados subindo durante o dia. A queda brusca no meio do gráfico é a RB reiniciando: o contador volta a zero.
+- **Problemas abertos no Zabbix**: os alertas ativos agora, com hora de início e gravidade (info, aviso, média, alta). Quando o problema some, a linha sai sozinha.
 
 ![Nó do Grafana no mapa ao vivo](img/grafana-mapa.jpg)
 
