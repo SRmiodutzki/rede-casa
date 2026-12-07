@@ -128,6 +128,43 @@ No notebook (Linux), a conexão `WG Casa` do NetworkManager não liga sozinha: a
 
 - **`cgnat-watch`**, a cada 5 min: se o PPPoE receber um IP de CGNAT (100.64.0.0/10), reconecta, no máximo 4 vezes por hora, e registra no log.
 
+## 📍 GPS da família (OwnTracks no Pi)
+
+Rastreador próprio, no lugar de apps como Life360: os celulares mandam a posição para o Raspberry Pi de casa, e nada fica em servidor de terceiros.
+
+> As fotos abaixo usam **dados de demonstração** (dois celulares fictícios num centro de cidade qualquer). A localização real da casa e da família não aparece aqui.
+
+![Mapa do GPS com trajetos e paradas (demonstração)](img/gps.jpg)
+
+**Como ler o mapa:**
+
+- **Pino colorido com nome:** onde cada celular está agora. A cor é a do celular na lista; o círculo claro em volta é a precisão do GPS (±12 m, por exemplo).
+- **Linha colorida:** o trajeto do dia de cada celular.
+- **Bolinha numerada:** cada parada de 10 minutos ou mais, em ordem (1, 2, 3…). Clicando, mostra de que hora a que hora ficou ali.
+- **Círculo laranja tracejado com 📌:** um "lugar" cadastrado (Casa, Trabalho…). É a cerca que gera os avisos.
+- No canto de cima à direita dá para trocar **Satélite / Mapa**; a escolha fica salva no navegador.
+
+**Painel da direita:**
+
+- **Data + Hoje:** escolhe o dia. Dá para voltar até 30 dias e ver por onde cada um andou; histórico mais velho é apagado sozinho.
+- **Celulares:** última posição de cada um, há quanto tempo chegou, precisão e bateria (⚡ = carregando). Fica cinza se o celular não manda nada há mais de 30 min.
+- **Paradas do dia:** a lista das paradas, com o nome do lugar quando ela cai dentro de um lugar cadastrado.
+
+![Lugares e avisos de chegada e saída (demonstração)](img/gps-avisos.jpg)
+
+- **Lugares (avisos):** os lugares cadastrados e o raio de cada um. **+ Adicionar lugar** e depois um clique no mapa cria um novo; 🗑 apaga.
+- **Chegadas e saídas:** quem entrou ou saiu de cada lugar e a hora. Cada evento também vai como **notificação no celular** pelo ntfy ("Celular 1 chegou em Casa").
+
+**Como funciona** (arquivos em [`gps/`](gps/)):
+
+1. No celular, o app **OwnTracks** (Android/iOS) em modo HTTP manda a posição, **criptografada no próprio celular** (libsodium), para a porta pública 8086 de casa.
+2. A porta 8086 é um nginx que só aceita `POST /pub` e responde 404 para todo o resto ([`nginx-gps-publico.conf`](gps/nginx-gps-publico.conf)). Tem limite de 20 pedidos por minuto por IP. **O mapa não fica aberto para a internet.**
+3. O receptor ([`ot-server.py`](gps/ot-server.py), Python puro, porta 8085 só na rede de casa) confere usuário e senha de cada celular, descriptografa, descarta posições com precisão pior que 300 m e guarda um arquivo por pessoa por dia.
+4. Ele calcula as paradas (ficou num raio de 100 m por 10 min ou mais) e as cercas: entrou no raio de um lugar = "chegou"; saiu do raio + 50 m de folga = "saiu". A folga evita aviso repetido quando o GPS oscila na borda.
+5. O mapa ([`mapa.html`](gps/mapa.html), com Leaflet) só abre na rede de casa ou pela VPN, com login, e se atualiza a cada 30 s.
+
+Senhas dos celulares, chaves de criptografia e o token do ntfy ficam em arquivos separados no Pi (`~/.owntracks.env`, `~/.owntracks-keys.json`, `~/.owntracks-ntfy.json`) e **não estão neste repositório**.
+
 ## Globo: para onde a casa conecta
 
 ![Globo ao vivo: mísseis saindo de casa para cada servidor](img/globo.gif)
@@ -326,6 +363,7 @@ As câmeras gravam ~4,3 GB/dia no disco USB do Pi, que também guarda o banco do
 - [`calor/`](calor/): mapa de calor do uso da internet.
 - [`painel/`](painel/): API e botão para cortar a internet por aparelho.
 - [`seguranca/`](seguranca/): firewall, SSH, systemd, nginx e status de segurança do Pi.
+- [`gps/`](gps/): receptor OwnTracks, mapa e o nginx da porta pública (sem senhas nem chaves).
 - [`grafana/`](grafana/): painel do Grafana e a fonte de dados (Zabbix, só leitura).
 - [`casa-mae/`](casa-mae/): RB750 da casa da mãe e lado de casa do túnel L2TP/IPsec + EoIP.
 
