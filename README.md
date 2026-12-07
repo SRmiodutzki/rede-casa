@@ -20,6 +20,8 @@ flowchart TB
     MESH -.-> CEL["Celulares, TVs<br/>DHCP 192.168.20.50-249"]
 
     VPN["Clientes WireGuard<br/>10.9.0.0/24"] -. "UDP 50000" .-> RB
+
+    MAE["RB750 · casa da mãe<br/>LAN 192.168.30.0/24<br/>câmeras 192.168.31.0/24"] == "L2TP/IPsec 10.98.0.0/30<br/>+ EoIP (Winbox)" ==> RB
 ```
 
 ## Redes
@@ -31,6 +33,10 @@ flowchart TB
 | VPN WireGuard | 10.9.0.0/24 | 10.9.0.1 | Acesso remoto |
 | Containers (bridge `APP`) | 172.20.0.0/24 | 172.20.0.1 | Containers do RB (desativados, ver abaixo) |
 | Acesso à ONU | 192.168.199.0/24 | — | RB usa .250 para abrir o painel da ONU |
+| Túnel casa da mãe | 10.98.0.0/30 | 10.98.0.1 | L2TP/IPsec RB3011 ↔ RB750 |
+| Casa da mãe (LAN) | 192.168.30.0/24 | 192.168.30.1 | Portas 4 e 5 da RB750 |
+| Casa da mãe (câmeras) | 192.168.31.0/24 | 192.168.31.1 | Portas 2 e 3 da RB750, isolada |
+| Porta 5 (teste) | 192.168.40.0/24 | 192.168.40.1 | Simula a internet da casa da mãe; só sai para a internet |
 
 DHCP: LAN `.50-.250`, Wi-Fi `.50-.249`, lease de 12h. Os equipamentos fixos têm lease estático.
 
@@ -42,7 +48,7 @@ DHCP: LAN `.50-.250`, Wi-Fi `.50-.249`, lease de 12h. Os equipamentos fixos têm
 | ether2 | WIFI | Mesh ZTE (untagged, PVID 20) |
 | ether3 | MAC | Raspberry Pi |
 | ether4 | — | Mac mini |
-| ether5 | LAN_5 | Bancada de testes, isolada e desativada |
+| ether5 | LAN_5 | Rede separada 192.168.40.x (teste da RB750), sem acesso à rede de casa |
 | ether6-10, sfp1 | — | Livres (desativadas) |
 
 `BRIDGE_LAN` usa `vlan-filtering=yes`, e a VLAN 20 vira a interface `VLAN20_WIFI`.
@@ -58,6 +64,7 @@ DHCP: LAN `.50-.250`, Wi-Fi `.50-.249`, lease de 12h. Os equipamentos fixos têm
 | Mac mini 2011 | 192.168.10.231 (cabo) | Estação de administração |
 | Notebook | 192.168.20.245 | Estação de administração |
 | Câmeras IP / DVR | 192.168.20.2, .222, .229 | Câmeras |
+| MikroTik RB750 (`CASA-MAE`) | 192.168.30.1 · Winbox 192.168.10.5 | Roteador da casa da mãe, túnel até aqui |
 
 ## DNS
 
@@ -225,9 +232,45 @@ O [`seg-status`](seguranca/seg-status) roda a cada 5 minutos e grava o estado do
 
 Alertas criados: **firewall do Pi desligado** (alta), **SSH aceitando senha** (média) e **Pi precisa reiniciar** (info).
 
+## 🏠 Casa da mãe (RB750 + túnel)
+
+Uma RB750 (RouterOS 6.49) vai para a casa da mãe para dar acesso às câmeras de lá a partir daqui. O lado de lá tem IP público. O PPPoE fica criado e **desligado** até o provedor mandar os dados.
+
+| Porta da RB750 | Rede | Uso |
+|---|---|---|
+| ether1 | internet | DHCP do modem (distância 5) ou PPPoE `pppoe-out1` (distância 1) |
+| ether2, ether3 | `bridge-cam` 192.168.31.0/24 | AP Wi-Fi das câmeras. Têm internet, mas **não** entram na LAN nem no túnel |
+| ether4, ether5 | `bridge-lan` 192.168.30.0/24 | Rede normal da casa |
+
+**Túnel:** L2TP com IPsec obrigatório (`use-ipsec=required`, MS-CHAPv2). A RB750 é a cliente e conecta no **DDNS da própria MikroTik** (`/ip cloud`), que se atualiza sozinho quando o IP de casa muda. Por isso volta sozinha depois de queda de energia. A RB3011 recebe as rotas 192.168.30.0/24 e 192.168.31.0/24 pelo `ppp secret`.
+
+- Firewall da RB3011: aceita UDP 500/4500, ESP e L2TP **só dentro do IPsec**. A casa da mãe **não abre** conexão para cá (`CASA2: casa da mae nao abre conexao para ca`).
+- Firewall da RB750: entrada só da LAN e do túnel. As câmeras só usam DNS e DHCP do roteador.
+- **Neighbors / Winbox:** um EoIP (MTU 1300, sem fast-path) dentro do túnel liga a RB750 na LAN de cabo com o IP 192.168.10.5. Assim ela aparece no Winbox junto com a RB3011. A RB3011 também a vê em *IP → Neighbors* pelo túnel (lista `DESCOBERTA`).
+- **Segurança:** a primeira tentativa de EoIP na VLAN do Wi-Fi coincidiu com reinícios da RB3011 pelo watchdog. Por isso a ponte tem `admin-mac` fixo e um scheduler desliga o `eoip-mae` a cada boot. Depois de reiniciar, ele precisa ser religado à mão. O túnel das câmeras continua de pé.
+- Acesso administrativo à RB750: usuário próprio **só por chave SSH** (RSA, exigência do RouterOS 6), restrito às redes de casa e ao túnel.
+
+Configuração (sem segredos, troque os `<...>`): [`casa-mae/rb750-casa-mae.rsc`](casa-mae/rb750-casa-mae.rsc) e [`casa-mae/rb3011-tunel.rsc`](casa-mae/rb3011-tunel.rsc).
+
+No mapa ao vivo, a casa da mãe aparece ligada na RB3011. A linha mostra ↓/↑ do túnel (interface 28 do SNMP, itens `mapa.down[28]` e `mapa.up[28]`) e fica **vermelha** quando o túnel cai.
+
+![Casa da mãe no mapa](img/casa-mae-mapa.jpg)
+
+## 🎥 Gravações das câmeras: 7 dias
+
+As câmeras gravam ~4,3 GB/dia no disco USB do Pi, que também guarda o banco do Zabbix. Com o Google Drive cheio, o disco lotou e derrubou o banco. Agora o [`seguranca/limpa-cameras`](seguranca/limpa-cameras) roda a cada 30 min ([`.timer`](seguranca/limpa-cameras.timer)):
+
+1. apaga gravações com mais de **7 dias**;
+2. se o disco USB passar de 90%, move as mais antigas para o cartão SD;
+3. se o SD passar de 85%, apaga as mais antigas de lá.
+
 ## Histórico e pendências
 
 - **01/12/2026:** o pendrive do RB (containers AdGuard, ntfy e Controle GPON) falhou com erro de I/O. O AdGuard foi migrado para o Pi.
+- **06/12/2026:**
+  - a internet caiu (fatura). Na volta o IP público mudou várias vezes, e duas reconexões caíram em CGNAT. Resolvido reconectando o PPPoE;
+  - o disco USB do Pi encheu (gravações) e derrubou o banco do Zabbix. Entrou a limpeza de 7 dias;
+  - foi montado o túnel com a casa da mãe.
 - **Pendente:**
   - recuperar os dados do pendrive;
   - migrar o ntfy e o Controle GPON para o Pi;
@@ -242,6 +285,7 @@ Alertas criados: **firewall do Pi desligado** (alta), **SSH aceitando senha** (m
 - [`painel/`](painel/): API e botão para cortar a internet por aparelho.
 - [`seguranca/`](seguranca/): firewall, SSH, systemd, nginx e status de segurança do Pi.
 - [`grafana/`](grafana/): painel do Grafana e a fonte de dados (Zabbix, só leitura).
+- [`casa-mae/`](casa-mae/): RB750 da casa da mãe e lado de casa do túnel L2TP/IPsec + EoIP.
 
 Para atualizar:
 
